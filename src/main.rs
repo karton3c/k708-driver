@@ -121,9 +121,9 @@ fn protocol_check() -> Result<(), Box<dyn Error>> {
 
     println!("Protocol self-check (no USB communication)");
     println!("Report ID: 0x{:02x}", report[0]);
-    println!("Command: 0x{:02x}", request.command);
-    println!("Payload size: {}", request.size);
-    println!("Offset: {}", request.offset);
+    println!("Command: 0x{:02x}", request.command());
+    println!("Payload size: {}", request.size());
+    println!("Offset: {}", request.offset());
     println!("Checksum: 0x{:04x}", request.checksum());
     println!("Report length: {} bytes", report.len());
     println!("Packet construction successful.");
@@ -150,18 +150,6 @@ fn read_device_info() -> Result<(), Box<dyn Error>> {
     println!("Status: 0x{:02x} (not interpreted)", response.status);
     println!("Payload length: {}", response.data.len());
 
-    println!("Payload:");
-
-    for (index, chunk) in response.data.chunks(16).enumerate() {
-        let hex = chunk
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<Vec<_>>()
-            .join(" ");
-
-        println!("{:04x}: {}", index * 16, hex);
-    }
-
     Ok(())
 }
 
@@ -181,44 +169,7 @@ fn read_settings() -> Result<(), Box<dyn Error>> {
     println!("Response checksum: 0x{:04x}", response.checksum);
     println!("Payload length: {}", response.data.len());
 
-    for (index, chunk) in response.data.chunks(16).enumerate() {
-        let hex = chunk
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<Vec<_>>()
-            .join(" ");
-
-        println!("{:04x}: {}", index * 16, hex);
-    }
-
-    let home = std::env::var("HOME")?;
-    let snapshot_path = std::path::Path::new(&home).join("k708-dump/settings-05.bin");
-
-    match std::fs::read(&snapshot_path) {
-        Ok(expected) if expected == response.data => {
-            println!("Snapshot comparison: MATCH");
-        }
-        Ok(expected) => {
-            println!("Snapshot comparison: DIFFERENT");
-
-            let max_length = expected.len().max(response.data.len());
-
-            for index in 0..max_length {
-                let old = expected.get(index);
-                let new = response.data.get(index);
-
-                if old != new {
-                    println!(
-                        "Difference at offset 0x{:04x}: {:?} -> {:?}",
-                        index, old, new
-                    );
-                }
-            }
-        }
-        Err(error) => {
-            println!("Snapshot unavailable: {error}");
-        }
-    }
+    compare_snapshot(&response.data, "settings-05.bin");
 
     Ok(())
 }
@@ -236,21 +187,22 @@ fn read_battery() -> Result<(), Box<dyn Error>> {
     println!("Response received.");
     println!("Status: 0x{:02x}", response.status);
     println!("Response checksum: 0x{:04x}", response.checksum);
-    println!("Raw payload:");
+    compare_snapshot(&response.data, "battery-1a.bin");
 
-    for (index, byte) in response.data.iter().enumerate() {
-        println!("  [{index}] = 0x{byte:02x} ({byte})");
-    }
+    Ok(())
+}
 
-    let path = std::path::Path::new(&std::env::var("HOME")?).join("k708-dump/battery-1a.bin");
+fn compare_snapshot(payload: &[u8], filename: &str) {
+    let Some(home) = std::env::var_os("HOME") else {
+        println!("Snapshot unavailable: HOME is not set");
+        return;
+    };
+
+    let path = std::path::Path::new(&home).join("k708-dump").join(filename);
 
     match std::fs::read(path) {
-        Ok(expected) if expected == response.data => {
-            println!("Snapshot comparison: MATCH");
-        }
+        Ok(expected) if expected == payload => println!("Snapshot comparison: MATCH"),
         Ok(_) => println!("Snapshot comparison: DIFFERENT"),
         Err(error) => println!("Snapshot unavailable: {error}"),
     }
-
-    Ok(())
 }

@@ -80,24 +80,74 @@ impl HidTransport {
                 );
             }
 
-            // Ignore keyboard, mouse and other unrelated reports.
-            // Their contents are never printed or stored.
-            if input[0] != REPORT_ID {
-                continue;
+            if let Some(response) = parse_protocol_report(&input[..length], request)? {
+                return Ok(response);
             }
-
-            if length != REPORT_LENGTH {
-                return Err(IoError::new(
-                    ErrorKind::InvalidData,
-                    format!("Unexpected protocol report length: {length}"),
-                )
-                .into());
-            }
-
-            let response = Response::parse(&input[..length])?;
-            response.validate_for(request)?;
-
-            return Ok(response);
         }
+    }
+}
+
+fn parse_protocol_report(
+    report: &[u8],
+    request: &Request,
+) -> Result<Option<Response>, Box<dyn Error>> {
+    if report.first() != Some(&REPORT_ID) {
+        return Ok(None);
+    }
+
+    if report.len() != REPORT_LENGTH {
+        return Err(IoError::new(
+            ErrorKind::InvalidData,
+            format!("Unexpected protocol report length: {}", report.len()),
+        )
+        .into());
+    }
+
+    let response = Response::parse(report)?;
+    response.validate_for(request)?;
+
+    Ok(Some(response))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignores_reports_with_other_report_ids() {
+        let request = Request::new(0x03, 1, 0).unwrap();
+        let unrelated_report = [0x01, 0x02, 0x03];
+
+        assert!(parse_protocol_report(&unrelated_report, &request)
+            .unwrap()
+            .is_none());
+    }
+
+    #[test]
+    fn parses_matching_protocol_report() {
+        let request = Request::new(0x03, 1, 0).unwrap();
+        let mut report = [0u8; REPORT_LENGTH];
+        report[0] = REPORT_ID;
+        report[3] = 0x03;
+        report[4] = 1;
+        report[8] = 0x5a;
+
+        let response = parse_protocol_report(&report, &request).unwrap().unwrap();
+
+        assert_eq!(response.command, 0x03);
+        assert_eq!(response.data, [0x5a]);
+    }
+
+    #[test]
+    fn rejects_short_protocol_reports() {
+        let request = Request::new(0x03, 1, 0).unwrap();
+        let report = [REPORT_ID; 8];
+
+        let error = parse_protocol_report(&report, &request).unwrap_err();
+
+        assert_eq!(
+            error.downcast_ref::<IoError>().map(IoError::kind),
+            Some(ErrorKind::InvalidData)
+        );
     }
 }

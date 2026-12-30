@@ -8,9 +8,9 @@ pub const MAX_PAYLOAD: usize = REPORT_LENGTH - HEADER_LENGTH;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Request {
-    pub command: u8,
-    pub size: u8,
-    pub offset: u16,
+    command: u8,
+    size: u8,
+    offset: u16,
 }
 
 impl Request {
@@ -24,6 +24,18 @@ impl Request {
             size: size as u8,
             offset,
         })
+    }
+
+    pub fn command(&self) -> u8 {
+        self.command
+    }
+
+    pub fn size(&self) -> u8 {
+        self.size
+    }
+
+    pub fn offset(&self) -> u16 {
+        self.offset
     }
 
     pub fn encode(&self) -> [u8; REPORT_LENGTH] {
