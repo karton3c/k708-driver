@@ -1,3 +1,4 @@
+pub mod image_pipeline;
 pub mod keymap;
 pub mod led_map;
 mod protocol;

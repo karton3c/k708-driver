@@ -5,3 +5,4 @@ edition = "2021"
 
 [dependencies]
 hidapi = "=2.6.7"
+image = { version = "=0.25.10", default-features = false, features = ["jpeg", "png"] }
