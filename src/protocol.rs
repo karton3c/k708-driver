@@ -207,4 +207,105 @@ mod tests {
             Err(ProtocolError::InvalidLength(15))
         );
     }
+    // Test helper. Response checksum validation is not implemented yet.
+    fn make_response_report(
+        command: u8,
+        size: u8,
+        offset: u16,
+        payload: &[u8],
+    ) -> [u8; REPORT_LENGTH] {
+        assert_eq!(usize::from(size), payload.len());
+        assert!(payload.len() <= MAX_PAYLOAD);
+
+        let mut report = [0u8; REPORT_LENGTH];
+        report[0] = REPORT_ID;
+        report[3] = command;
+        report[4] = size;
+        report[5..7].copy_from_slice(&offset.to_le_bytes());
+        report[8..8 + payload.len()].copy_from_slice(payload);
+        report
+    }
+
+    #[test]
+    fn rejects_response_with_wrong_command() {
+        let request = Request::new(0x03, 7, 0).unwrap();
+        let report = make_response_report(0x05, 7, 0, &[0; 7]);
+        let response = Response::parse(&report).unwrap();
+
+        assert_eq!(
+            response.validate_for(&request),
+            Err(ProtocolError::CommandMismatch {
+                expected: 0x03,
+                actual: 0x05,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_response_with_wrong_size() {
+        let request = Request::new(0x03, 7, 0).unwrap();
+        let report = make_response_report(0x03, 6, 0, &[0; 6]);
+        let response = Response::parse(&report).unwrap();
+
+        assert_eq!(
+            response.validate_for(&request),
+            Err(ProtocolError::SizeMismatch {
+                expected: 7,
+                actual: 6,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_response_with_wrong_offset() {
+        let request = Request::new(0x03, 7, 0).unwrap();
+        let report = make_response_report(0x03, 7, 1, &[0; 7]);
+        let response = Response::parse(&report).unwrap();
+
+        assert_eq!(
+            response.validate_for(&request),
+            Err(ProtocolError::OffsetMismatch {
+                expected: 0,
+                actual: 1,
+            })
+        );
+    }
+
+    #[test]
+    fn parses_maximum_payload() {
+        let payload = (0..MAX_PAYLOAD)
+            .map(|index| index as u8)
+            .collect::<Vec<_>>();
+        let report = make_response_report(0x03, MAX_PAYLOAD as u8, 0, &payload);
+
+        let response = Response::parse(&report).unwrap();
+
+        assert_eq!(response.data.len(), MAX_PAYLOAD);
+        assert_eq!(response.data, payload);
+    }
+
+    #[test]
+    fn rejects_reports_with_lengths_63_and_65() {
+        for length in [63, 65] {
+            let mut report = vec![0u8; length];
+            report[0] = REPORT_ID;
+
+            assert_eq!(
+                Response::parse(&report),
+                Err(ProtocolError::InvalidLength(length))
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_response_with_oversized_declared_payload() {
+        let mut report = [0u8; REPORT_LENGTH];
+        report[0] = REPORT_ID;
+        report[4] = (MAX_PAYLOAD + 1) as u8;
+
+        assert_eq!(
+            Response::parse(&report),
+            Err(ProtocolError::PayloadTooLarge(MAX_PAYLOAD + 1))
+        );
+    }
 }
