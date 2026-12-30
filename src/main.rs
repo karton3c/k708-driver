@@ -1,3 +1,5 @@
+pub mod keymap;
+pub mod led_map;
 mod protocol;
 mod transport;
 
