@@ -17,6 +17,7 @@ Independent Redragon K708 Pro Linux driver prototype written in Rust.
 - `k708 devices` lists matching HID interfaces without opening one.
 - `k708 protocol-check` checks local request packet construction; it does not access USB.
 - `k708 info`, `k708 settings`, and `k708 battery` open the matching vendor interface and send the corresponding read query.
+- `k708 image-convert <INPUT> <OUTPUT.rgb565> (--fit|--fill)` converts a PNG/JPEG to raw 240×135 RGB565 big-endian pixels without communicating with the keyboard. It never overwrites an existing output file.
 
 The current query commands display response metadata, not raw response payload bytes. If `~/k708-dump/settings-05.bin` or `~/k708-dump/battery-1a.bin` exists, the corresponding command compares it with the response without modifying the snapshot.
 
