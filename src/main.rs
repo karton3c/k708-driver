@@ -1,6 +1,7 @@
 pub mod keymap;
 pub mod led_map;
 mod protocol;
+pub mod rgb565;
 mod transport;
 
 use hidapi::HidApi;
