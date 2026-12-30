@@ -237,4 +237,50 @@ mod tests {
         assert_eq!(reconstructed, expected);
         assert_eq!(reconstructed, plan.transfer_buffer());
     }
+
+    #[test]
+    fn encodes_every_planned_chunk_as_a_valid_screen_data_report() {
+        let pixels = (0..SCREEN_PIXEL_BYTES)
+            .map(|index| (index.wrapping_mul(31) % 256) as u8)
+            .collect::<Vec<_>>();
+        let padding = (0..SCREEN_PADDING_BYTES)
+            .map(|index| (index.wrapping_mul(17).wrapping_add(3) % 256) as u8)
+            .collect::<Vec<_>>();
+        let frame = ScreenFrame::new(&pixels).unwrap();
+        let plan = ScreenTransferPlan::new(&frame, &padding).unwrap();
+
+        let mut report_count = 0;
+        let mut last_report = None;
+
+        for chunk in plan.chunks() {
+            let report = crate::screen_protocol::encode_screen_data_chunk(
+                usize::from(chunk.offset),
+                chunk.payload,
+            )
+            .unwrap();
+
+            assert_eq!(report[0], 0x04);
+            assert_eq!(report[3], 0x21);
+            assert_eq!(usize::from(report[4]), chunk.payload.len());
+            assert_eq!(u16::from_le_bytes([report[5], report[6]]), chunk.offset);
+            assert_eq!(&report[8..8 + chunk.payload.len()], chunk.payload);
+
+            let expected_checksum: u16 = report[3..].iter().map(|&byte| u16::from(byte)).sum();
+            assert_eq!(
+                u16::from_le_bytes([report[1], report[2]]),
+                expected_checksum
+            );
+            assert!(report[8 + chunk.payload.len()..]
+                .iter()
+                .all(|&byte| byte == 0));
+
+            report_count += 1;
+            last_report = Some(report);
+        }
+
+        assert_eq!(report_count, 1_171);
+        let last_report = last_report.unwrap();
+        assert_eq!(u16::from_le_bytes([last_report[5], last_report[6]]), 0xfff0);
+        assert_eq!(last_report[4], 16);
+    }
 }

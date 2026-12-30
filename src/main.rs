@@ -3,6 +3,7 @@ pub mod keymap;
 pub mod led_map;
 mod protocol;
 pub mod rgb565;
+pub mod screen_protocol;
 pub mod screen_transfer;
 mod transport;
 
